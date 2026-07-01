@@ -7,19 +7,37 @@ This document describes the REST API contracts between the backend
 
 ## Response Envelope
 
-Every API response follows this structure:
+Every API response follows this structure (via `app/utils/response.py` → `APIResponse`):
+
+**Success (list):**
 
 ```json
 {
   "success": true,
-  "message": "Operation successful",
-  "data": { ... },
-  "meta": {
-    "page": 1,
-    "per_page": 10,
+  "status": 200,
+  "message": "Projects retrieved successfully",
+  "data": [...],
+  "pagination": {
     "total": 42,
-    "total_pages": 5
-  }
+    "page": 1,
+    "limit": 10,
+    "totalPages": 5,
+    "hasNextPage": true,
+    "hasPreviousPage": false
+  },
+  "timestamp": "2026-07-01T12:00:00.000Z"
+}
+```
+
+**Success (single item — no pagination key):**
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "message": "Project retrieved successfully",
+  "data": { ... },
+  "timestamp": "2026-07-01T12:00:00.000Z"
 }
 ```
 
@@ -28,9 +46,9 @@ Every API response follows this structure:
 ```json
 {
   "success": false,
-  "message": "Human-readable error description",
-  "data": null,
-  "meta": null
+  "status": 404,
+  "message": "Project not found",
+  "timestamp": "2026-07-01T12:00:00.000Z"
 }
 ```
 
@@ -50,9 +68,11 @@ HTTP status codes used:
 
 ## Authentication
 
+All auth endpoints are prefixed with `/api/v1/auth`.
+
 ### POST /api/v1/auth/login
 
-Authenticate with email + password. Returns access + refresh tokens.
+Authenticate with email + password. Returns tokens + user profile.
 
 **Request:**
 
@@ -67,31 +87,24 @@ Authenticate with email + password. Returns access + refresh tokens.
 
 ```json
 {
-  "access_token": "eyJ...",
-  "refresh_token": "eyJ...",
-  "token_type": "bearer"
-}
-```
-
-### POST /api/v1/auth/refresh
-
-Exchange a refresh token for a new access token.
-
-**Request:**
-
-```json
-{
-  "refresh_token": "eyJ..."
-}
-```
-
-**Response (200):**
-
-```json
-{
-  "access_token": "eyJ...",
-  "refresh_token": "eyJ...",
-  "token_type": "bearer"
+  "success": true,
+  "status": 200,
+  "message": "Login successful",
+  "data": {
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ...",
+    "tokenType": "Bearer",
+    "expiresIn": "15m",
+    "refreshExpiresIn": "7d",
+    "user": {
+      "id": 1,
+      "name": "Admin User",
+      "email": "admin@satryawiguna.me",
+      "isActive": true,
+      "roles": [{ "id": 1, "name": "Admin" }]
+    }
+  },
+  "timestamp": "2026-07-01T12:00:00.000Z"
 }
 ```
 
@@ -113,24 +126,37 @@ Create a new user account.
 
 ```json
 {
-  "id": 1,
-  "name": "New User",
-  "email": "new@example.com",
-  "is_active": true,
-  "is_verified": false
+  "success": true,
+  "status": 201,
+  "message": "User registered successfully",
+  "data": { ... user object ... },
+  "timestamp": "2026-07-01T12:00:00.000Z"
 }
 ```
 
-### POST /api/v1/auth/verify-otp
+### POST /api/v1/auth/refresh
 
-Verify email/phone via OTP.
+Exchange a refresh token for a new access token.
 
 **Request:**
 
 ```json
 {
-  "email": "user@example.com",
-  "otp": "123456"
+  "refreshToken": "eyJ..."
+}
+```
+
+**Response (200):** token data (same shape as login response)
+
+### POST /api/v1/auth/forgot-password
+
+Request a password reset email.
+
+**Request:**
+
+```json
+{
+  "email": "user@example.com"
 }
 ```
 
@@ -138,32 +164,78 @@ Verify email/phone via OTP.
 
 ```json
 {
-  "message": "Account verified successfully"
+  "success": true,
+  "status": 200,
+  "message": "Password reset email sent",
+  "timestamp": "2026-07-01T12:00:00.000Z"
 }
 ```
+
+### POST /api/v1/auth/reset-password
+
+Reset password using token from email.
+
+**Request:**
+
+```json
+{
+  "token": "reset-token",
+  "password": "newSecurePassword123"
+}
+```
+
+### POST /api/v1/auth/change-password
+
+Change password (authenticated).
+
+**Requires:** `Authorization: Bearer <token>`
+
+**Request:**
+
+```json
+{
+  "currentPassword": "oldPassword",
+  "newPassword": "newPassword123"
+}
+```
+
+### POST /api/v1/auth/logout
+
+Invalidate refresh token (authenticated).
+
+**Requires:** `Authorization: Bearer <token>`
+
+### POST /api/v1/auth/2fa/login
+
+Initiate two-factor authentication login.
+
+### POST /api/v1/auth/2fa/verify
+
+Verify two-factor authentication code.
 
 ---
 
 ## Public Endpoints (Read-only)
 
-All public endpoints support pagination via `?page=1&per_page=10` and
-return the standard envelope with `meta`.
+All public endpoints support optional pagination via `?page=1&limit=10`.
+When `limit` is omitted, all items are returned without a `pagination` key.
+When `limit` is provided, the response includes a `pagination` object.
 
 ### GET /api/v1/projects
 
 List published projects.
 
-| Parameter  | Type | Default | Description                 |
-| ---------- | ---- | ------- | --------------------------- |
-| `page`     | int  | 1       | Page number                 |
-| `per_page` | int  | 10      | Items per page              |
-| `category` | str  | —       | Filter by category slug     |
-| `skill`    | str  | —       | Filter by skill slug        |
-| `search`   | str  | —       | Search in title/description |
+| Parameter   | Type | Default      | Description                    |
+| ----------- | ---- | ------------ | ------------------------------ |
+| `page`      | int  | 1            | Page number                    |
+| `limit`     | int  | 10 (max 100) | Items per page; `null` for all |
+| `sortBy`    | str  | created_at   | Field to sort by               |
+| `sortOrder` | str  | DESC         | ASC or DESC                    |
+| `keyword`   | str  | —            | Search in title/description    |
 
-### GET /api/v1/projects/{slug}
+### GET /api/v1/projects/{project_id}
 
-Get a single published project by slug.
+Get a single published project by ID.
 
 **Includes:** skills (array), categories (array), images (array)
 
@@ -171,17 +243,18 @@ Get a single published project by slug.
 
 List published blog posts.
 
-| Parameter  | Type | Default | Description             |
-| ---------- | ---- | ------- | ----------------------- |
-| `page`     | int  | 1       | Page number             |
-| `per_page` | int  | 10      | Items per page          |
-| `category` | str  | —       | Filter by category slug |
-| `tag`      | str  | —       | Filter by tag slug      |
-| `search`   | str  | —       | Search in title/excerpt |
+| Parameter   | Type | Default      | Description                    |
+| ----------- | ---- | ------------ | ------------------------------ |
+| `page`      | int  | 1            | Page number                    |
+| `limit`     | int  | 10 (max 100) | Items per page; `null` for all |
+| `sortBy`    | str  | created_at   | Field to sort by               |
+| `sortOrder` | str  | DESC         | ASC or DESC                    |
+| `keyword`   | str  | —            | Search in title/excerpt        |
+| `status`    | str  | —            | Filter by status               |
 
-### GET /api/v1/blog-posts/{slug}
+### GET /api/v1/blog-posts/{post_id}
 
-Get a single published blog post by slug.
+Get a single published blog post by ID.
 
 **Includes:** categories (array), tags (array)
 
@@ -189,31 +262,46 @@ Get a single published blog post by slug.
 
 List all skills.
 
-| Parameter  | Type | Default | Description             |
-| ---------- | ---- | ------- | ----------------------- |
-| `category` | str  | —       | Filter by category slug |
+| Parameter   | Type | Default      | Description                    |
+| ----------- | ---- | ------------ | ------------------------------ |
+| `page`      | int  | 1            | Page number                    |
+| `limit`     | int  | 10 (max 100) | Items per page; `null` for all |
+| `sortBy`    | str  | sort_order   | Field to sort by               |
+| `sortOrder` | str  | ASC          | ASC or DESC                    |
+| `keyword`   | str  | —            | Search in name                 |
+| `category`  | int  | —            | Filter by category ID          |
 
 ### GET /api/v1/categories
 
 List all categories (shared across blog and project contexts).
 
+Supports optional pagination (`page`, `limit`) and filters (`sortBy`, `sortOrder`, `keyword`, `type`).
+
 ### GET /api/v1/tags
 
 List all tags.
+
+Supports optional pagination (`page`, `limit`) and filters (`sortBy`, `sortOrder`, `keyword`).
 
 ### GET /api/v1/experiences
 
 List all experiences (sorted by sort_order → started_at desc).
 
+Supports optional pagination and filters.
+
 ### GET /api/v1/educations
 
 List all educations (sorted by sort_order → started_at desc).
 
-### GET /api/v1/users/me
+Supports optional pagination and filters.
 
-Get the currently authenticated user's profile.
+### GET /api/v1/users
+
+List all users (authenticated).
 
 **Requires:** `Authorization: Bearer <token>`
+
+Supports optional pagination.
 
 ---
 
@@ -245,7 +333,7 @@ All admin endpoints are prefixed with `/api/v1/admin/` and require
 | Skills      | `/api/v1/admin/skills`      | Optional category            |
 | Experiences | `/api/v1/admin/experiences` | `is_current` flag            |
 | Educations  | `/api/v1/admin/educations`  | Optional GPA                 |
-| Media       | `/api/v1/admin/media`       | File upload                  |
+| Media       | `/api/v1/admin/media`       | File upload (multipart)      |
 | Settings    | `/api/v1/admin/settings`    | Key-value config             |
 
 ---
@@ -257,36 +345,41 @@ All list endpoints use cursor-less offset pagination.
 **Request:**
 
 ```
-GET /api/v1/projects?page=2&per_page=10
+GET /api/v1/projects?page=2&limit=10
 ```
 
-**Response meta:**
+**Response pagination object:**
 
 ```json
 {
-  "page": 2,
-  "per_page": 10,
   "total": 42,
-  "total_pages": 5
+  "page": 2,
+  "limit": 10,
+  "totalPages": 5,
+  "hasNextPage": true,
+  "hasPreviousPage": false
 }
 ```
 
 - `page` starts at 1
-- `per_page` defaults to 10, max 100
+- `limit` defaults to 10, max 100
+- `limit=null` returns all items without pagination metadata
 - `total` is the total number of items across all pages
-- `total_pages` is `ceil(total / per_page)`
+- `totalPages` is `ceil(total / limit)`
+- `hasNextPage` / `hasPreviousPage` are convenience booleans
 
 ---
 
 ## Error Contract
 
-Errors follow a standard pattern across all endpoints:
+Errors follow a standard pattern across all endpoints. The backend raises
+custom exception classes defined in `app/core/exceptions.py`:
 
-| Error                 | HTTP Status | When                               |
-| --------------------- | ----------- | ---------------------------------- |
-| `NotFoundError`       | 404         | Resource not found                 |
-| `DuplicateError`      | 409         | Unique constraint violation        |
-| `AuthenticationError` | 401         | Missing/invalid/expired token      |
-| `AuthorizationError`  | 403         | Insufficient permissions           |
-| `BusinessLogicError`  | 400         | Domain rule violation              |
-| `ValidationError`     | 422         | Pydantic schema validation failure |
+| HTTP Status | Exception            | When                          |
+| ----------- | -------------------- | ----------------------------- |
+| 400         | `BusinessLogicError` | Domain rule violation         |
+| 401         | (JWT/invalid token)  | Missing/invalid/expired token |
+| 403         | (permissions)        | Insufficient permissions      |
+| 404         | `NotFoundError`      | Resource not found            |
+| 409         | `DuplicateError`     | Unique constraint violation   |
+| 422         | (Pydantic)           | Schema validation failure     |

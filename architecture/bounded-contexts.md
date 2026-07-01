@@ -20,7 +20,7 @@ both the backend API and frontend applications.
 **Frontend modules:**
 
 - `apps/admin/src/presentation/components/auth/`
-- `apps/admin/src/domain/usecases/auth/`
+- `apps/admin/src/domain/usecases/` (initiate2fa, verify2fa, etc.)
 - `apps/admin/src/middleware.ts`
 
 **Key rule:** Public registration is enabled. Only authenticated admins can
