@@ -120,3 +120,16 @@ by the backend API and respected by the frontend.
   `integer`, `boolean`, `json`). The API validates values against this type
   on write.
 - **BCF-3:** Settings are never exposed on public endpoints.
+
+## Engagement & Scheduling
+
+- **BEN-1:** The assistant may offer a meeting-booking link when a visitor
+  signals intent to work with Satrya — hiring, consulting, collaboration,
+  project inquiry, or explicitly asking to meet/call. It must not push the
+  offer in unrelated conversations.
+- **BEN-2:** The booking offer always uses the configured static Calendly URL
+  (`CALENDLY_URL`). The assistant never invents or modifies a booking link.
+- **BEN-3:** Scheduling, availability, and confirmation are fully delegated to
+  Calendly. The backend stores no booking data in the MVP.
+- **BEN-4:** The booking offer is optional metadata on a chat response. A reply
+  with no booking intent is unchanged from today's behavior.

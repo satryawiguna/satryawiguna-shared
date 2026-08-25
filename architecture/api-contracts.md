@@ -305,6 +305,61 @@ Supports optional pagination.
 
 ---
 
+## Chat & Assistant (Public)
+
+No authentication required. Rate-limited per `session_id`
+(`CHAT_RATE_LIMIT_PER_MINUTE`, default 10/min).
+
+### POST /api/v1/chat
+
+Send a message and receive a RAG-generated reply. Omit `session_id` to start a new conversation.
+
+**Request:**
+
+```json
+{
+  "session_id": "optional-existing-session-id",
+  "message": "I'd like to work with Satrya"
+}
+```
+
+**Response (200):**
+
+```json
+{
+  "success": true,
+  "status": 200,
+  "message": "Chat response generated successfully",
+  "data": {
+    "session_id": "550e8400-e29b-41d4-a716-446655440000",
+    "reply": "Satrya is open to new projects — I can help you set up a quick call!",
+    "sources": [{ "document_id": 12, "title": "Contact.md" }],
+    "booking": {
+      "url": "https://calendly.com/satryawiguna/30min",
+      "message": "Book a meeting with Satrya"
+    }
+  },
+  "timestamp": "2026-08-25T12:00:00.000Z"
+}
+```
+
+Contract notes:
+
+- `booking` is **optional** — present only when the assistant detects booking
+  intent (the "right moment"); omitted otherwise, and the frontend renders nothing.
+- `booking.url` opens Calendly in a **new tab** (frontend contract).
+- `booking.message` is the CTA label text.
+
+### POST /api/v1/chat/voice
+
+Same flow via audio (Whisper STT + TTS). Adds `transcript` and `reply_audio_url`;
+`booking` is included when detected so the frontend can show a visual CTA card.
+
+### GET /api/v1/chat/{session_id}/history
+
+Returns prior messages for a session. History items carry no `booking` field —
+the offer is a one-time response attribute.
+
 ## Admin Endpoints (Authenticated)
 
 All admin endpoints are prefixed with `/api/v1/admin/` and require
