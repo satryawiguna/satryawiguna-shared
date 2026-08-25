@@ -113,6 +113,50 @@ A key-value configuration entry for the admin dashboard.
 
 ---
 
+## Engagement & Scheduling
+
+### Chat Session
+
+An anonymous, client-tracked conversation with the site assistant.
+
+- Identified by a client-generated `session_id` (UUID string)
+- Stores `created_at` / `updated_at`; messages cascade on delete
+- Lives on the Supabase Postgres RAG database (`RagBase`) — no FK to the core MySQL users table
+- **API:** `app/models/chat.py` → `ChatSession`
+
+### Chat Message
+
+A single turn (user or assistant) within a chat session.
+
+- Has a role (`USER` / `ASSISTANT`) and text content
+- **API:** `app/models/chat.py` → `ChatMessage`
+
+### Assistant (Persona)
+
+The named AI assistant that answers questions about Satrya.
+
+- Persona name configured via `CHAT_ASSISTANT_NAME` (default: "Erna Widhiastuti")
+- Backed by RAG (semantic search over the knowledge base) + OpenAI chat completion
+- **API:** `app/services/chat_service.py`
+
+### Meeting Booking
+
+An offer, surfaced by the assistant, for a visitor to schedule a call/meeting with Satrya.
+
+- Returned as optional `booking` metadata on a chat response (not a separate resource)
+- Delegates entirely to Calendly — the backend only supplies the link
+- **API:** `BookingOffer` schema in `app/schemas/chat.py`
+
+### Calendly
+
+External scheduling service (https://calendly.com) that handles slot selection,
+availability, and booking confirmations for the meeting offer.
+
+- The booking link is a single configured URL (`CALENDLY_URL`)
+- Not owned by this system; no backend integration in the MVP
+
+---
+
 ## Cross-Cutting Concepts
 
 ### Public (Web)
